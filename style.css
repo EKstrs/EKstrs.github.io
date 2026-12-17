@@ -240,8 +240,10 @@ figure { margin: 2rem 0; }
 figcaption { font-family: var(--sans); font-size: 0.9rem; color: var(--muted); margin-top: 0.6rem; }
 figure img { border-radius: 4px; }
 .pair { display: grid; gap: 1.5rem; }
+.pair > .prose { order: -1; }
 @media (min-width: 52rem) {
   .pair { grid-template-columns: 1.1fr 1fr; align-items: start; }
+  .pair > .prose { order: 0; }
   .pair-flip { grid-template-columns: 1fr 1.15fr; }
   .pair-flip > figure { order: 2; }
   .pair-flip .prose { position: sticky; top: 2rem; }
