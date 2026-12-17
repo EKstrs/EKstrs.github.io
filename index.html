@@ -1,5 +1,68 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8"><title>Eetu Karhinen</title></head>
-<body><h1>Eetu Karhinen</h1><p>Site coming together.</p></body>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Eetu Karhinen</title>
+
+  <meta name="description" content="I'm a student and game developer focused on gameplay programming and technical art.">
+  <meta property="og:title" content="Eetu Karhinen">
+  <meta property="og:image" content="https://ekstrs.github.io/assets/miasma/share.jpg">
+  <link rel="preload" href="assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<main class="wrap">
+
+  <header>
+    <h1 class="display">Eetu<br>Karhinen</h1>
+   
+    <p class="lede">I'm a student and game developer focused on gameplay programming and technical art. I build systems, effects and tools in Unreal Engine 5 with C++, HLSL and Niagara. I'm looking for junior roles and internships and I'm available now. Based in Finland, open to roles elsewhere.</p>
+
+
+    <ul class="contact">
+      <li><a href="https://github.com/EKstrs">GitHub</a></li>
+      <li><a href="https://www.linkedin.com/in/eetukarhinen/">LinkedIn</a></li>
+    </ul>
+  </header>
+
+  <section id="work" aria-labelledby="work-h">
+    <h2 id="work-h">Work</h2>
+
+    <article class="feature">
+      <a href="miasma.html" tabindex="-1" aria-hidden="true">
+        <img src="assets/miasma/still-on.jpg" alt="" width="1600" height="900">
+      </a>
+      <div>
+        <h3><a href="miasma.html">Miasma</a></h3>
+        <p class="meta">Unreal Engine 5.8, C++, HLSL</p>
+        <p>A post process plugin that spawns in the dark areas of the scene and drags the image along with it, driven by a GPU simulation and by any Niagara GPU emitter.</p>
+        <p><a href="miasma.html">Read the breakdown</a></p>
+      </div>
+    </article>
+
+    <ul class="later">
+      <li>
+        <h3>Dark Forest (vertical slice)</h3>
+        <span class="status">In progress</span>
+    
+        <p>A short third-person action/horror slice built in UE 5.8, inspired by Alan Wake 2. Features combat built on the Gameplay Ability System, Miasma used in-game as well as encounter and interaction systems.</p>
+      </li>
+      <li>
+        <h3>Stealth AI prototype</h3>
+        <span class="status">Coming soon</span>
+   
+        <p>A third-person stealth and combat prototype where a central combat manager gives enemies tactical roles: one pins you down from cover while another flanks, built with C++, Behavior Trees and custom EQS queries.</p>
+      </li>
+    </ul>
+  </section>
+
+</main>
+
+<footer class="site-footer wrap"><div>
+  Eetu Karhinen
+</div></footer>
+
+</body>
 </html>

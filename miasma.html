@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Miasma: screen-space darkness effect for Unreal Engine 5 | Eetu Karhinen</title>
+  <meta name="description" content="Miasma is a post process plugin that spawns in the dark areas of the scene and drags the image along with it, driven by a GPU simulation and by any Niagara GPU emitter.">
+  <meta property="og:title" content="Miasma: screen-space darkness effect for Unreal Engine 5">
+  <meta property="og:description" content="A post process plugin that spawns in the dark areas of the scene and drags the image along with it.">
+  <meta property="og:image" content="https://ekstrs.github.io/assets/miasma/share.jpg">
+  <meta property="og:type" content="article">
+  <link rel="preload" href="assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<nav class="site-nav wrap" aria-label="Site">
+  <a class="home" href="index.html">Eetu Karhinen</a>
+  <ul>
+    <li><a href="index.html#work">Work</a></li>
+  </ul>
+</nav>
+
+<main class="wrap">
+
+  <header>
+    <h1 class="display">Miasma</h1>
+    <p class="lede">Screen space darkness effect for Unreal Engine 5. A post process plugin that spawns in the dark areas of the scene and drags the image along with it, driven by a GPU simulation and by any Niagara GPU emitter.</p>
+
+    <!-- On/off video comparison. Both clips are the same locked camera, played in sync.
+         Optional: put the YouTube ID of the On clip in the link below, or delete that line. -->
+    <div class="compare compare-video" id="compare-video">
+      <video class="base" src="assets/miasma/video/off.mp4" poster="assets/miasma/still-off.jpg" muted loop playsinline preload="auto" width="1600" height="900"></video>
+      <video class="top" src="assets/miasma/video/on.mp4" poster="assets/miasma/still-on.jpg" muted loop playsinline preload="auto" width="1600" height="900" aria-label="A night alley with Miasma on: dark areas creep and smear the image"></video>
+      <div class="divider"></div>
+      <input type="range" min="0" max="100" value="50" aria-label="Compare Miasma on and off">
+      <button class="playpause" type="button" aria-label="Pause video">Pause</button>
+    </div>
+    <div class="compare-labels"><span>Miasma on</span><span>Drag to compare</span><span>Miasma off</span></div>
+    <p class="video-note"><a href="https://youtu.be/w4b_kq5kOxU">Watch the full-quality video on YouTube</a></p>
+
+    <dl class="facts">
+      <div><dt>Engine</dt><dd>Unreal Engine 5.8, C++, HLSL</dd></div>
+      <div><dt>Size</dt><dd>The codebase is around 3700 lines of C++, consisting of a scene view extension, 20 render passes, a custom Niagara data interface and artist-facing profiles and presets.</dd></div>
+      <div><dt>Cost</dt><dd>1.94 ms at 2560×1440 on an RTX 3060 Ti, averaged from 7 frame samples (1.91–1.98 ms).</dd></div>
+      <div><dt>Code</dt><dd><a href="https://github.com/EKstrs/Miasma-CodeSample">Miasma-CodeSample on GitHub</a></dd></div>
+    </dl>
+
+    <div class="prose">
+      <p style="margin-top:2rem">This effect was heavily inspired by the amazing Dark Veil effect from Alan Wake 2. I built the engine integration, the Niagara data interface and the artist tools. The shader passes were developed with AI assistance based on my analysis of the effect and every change was reviewed and debugged by me.</p>
+    </div>
+  </header>
+
+  <section aria-labelledby="breakdown">
+    <h2 id="breakdown">Breakdown of the effect</h2>
+
+
+    <div class="prose">
+      <p style="margin-top:2rem">This section describes the key parts of the effect and what the effect sees. Each image in this section shows one of the effect's own buffers shown with its built-in debug view.</p>
+    </div>
+
+    <ol class="buffers">
+      <li>
+        <img src="assets/miasma/01-lighting.jpg" alt="Debug view: lighting only" width="1600" height="900" loading="lazy">
+        <p><strong>Lighting only.</strong> The frame is divided by the surface reflectance. This leaves <em>roughly</em> how much light reaches each pixel. Sky and unlit surfaces are black.</p>
+      </li>
+      <li>
+        <img src="assets/miasma/02-blurred-lighting.jpg" alt="Debug view: blurred lighting" width="1600" height="900" loading="lazy">
+        <p><strong>Blurred lighting.</strong> A depth-aware blur so the lighting softens without bleeding across the edges.</p>
+      </li>
+      <li>
+        <img src="assets/miasma/03-spawn-mask.jpg" alt="Debug view: the mask of where the effect can spawn" width="1600" height="900" loading="lazy">
+        <p><strong>Where the effect can spawn.</strong> A mask built from the lighting. It is stronger towards the edges of the screen and fades out near the camera.</p>
+      </li>
+      <li>
+        <img src="assets/miasma/04-veil.jpg" alt="Debug view: veil density" width="1600" height="900" loading="lazy">
+        <p><strong>The veil.</strong> A GPU particle simulation spawns in the dark areas of the scene, drifts and evaporates. This view shows the veil's density which is remembered from frame to frame.</p>
+      </li>
+      <li>
+        <img src="assets/miasma/05-flow-strength.jpg" alt="Debug view: flow field strength" width="1600" height="900" loading="lazy">
+        <p><strong>How hard the image moves.</strong> The shared flow field everything writes into. Brighter values mean a stronger push.</p>
+      </li>
+      <li>
+        <img src="assets/miasma/06-flow-direction.jpg" alt="Debug view: flow field direction" width="1600" height="900" loading="lazy">
+        <p><strong>Which way it moves.</strong> The same flow field but with directions. Grey is still and colors show the direction.</p>
+      </li>
+    </ol>
+
+    <div class="prose">
+      <p style="margin-top:2.5rem">The final two passes: 13 moves the image along that flow and 14 smears it, splitting the color channels and darkening long streaks based on the length of the streak.</p>
+
+      <h3>Key parts of the effect and how they work</h3>
+      <dl class="parts">
+        <dt>Scene view extension</dt>
+        <dd>A custom scene view extension class subscribes to UE's post process chain so the effect works on linear HDR color before bloom and tonemapping with no engine changes.</dd>
+        <dt>One shared flow field</dt>
+        <dd>A full resolution 2D motion buffer that three sources add into. Creeping foreground detail, the ambient veil and particles from any Niagara GPU emitter.</dd>
+        <dt>Memory between frames</dt>
+        <dd>The veil and its depth are kept as history buffers and reprojected to the new camera every frame, and the particles carry over from frame to frame, so darkness persists and drifts instead of flickering or being stuck to the camera.</dd>
+        <dt>Applied in two passes</dt>
+        <dd>First one displaces the image along the flow with two-phase flow mapping. A sawtooth phase slides the image along the flow vector, and a second copy of the image, half cycle out of step, is cross faded in with a triangle wave, so each copy is invisible at the moment it snaps back. The result reads as continuous motion because when the first sample is about to reset the second one is already mid cycle instead of a slide and reset. A small per-pixel phase offset keeps the whole screen from pulsing in sync. The second marches along the flow and averages color along the way, splitting the color channels and darkening long streaks.</dd>
+        <dt>Built on RDG</dt>
+        <dd>About 20 compute and pixel passes, each a global shader with its own parameter struct, scheduled by UE's render graph.</dd>
+      </dl>
+    </div>
+  </section>
+
+  <section class="prose" aria-labelledby="hard">
+    <h2 id="hard">Hard problems</h2>
+
+    <h3>A 20-pass effect inside Unreal, without touching the engine</h3>
+    <p>As discussed earlier the effect is built as a scene view extension however it did not start that way. My initial prototypes of the effect were built using UE5's standard post process material graph but I quickly hit the architectural limits of single-pass pixel shaders. Miasma is fundamentally stateful while material graphs excel at stateless screen-space adjustments. Miasma needs a persistent cross frame history as the veil relies on temporal reprojection and per-frame evaporation. Achieving this type of frame to frame ping ponging in materials requires blueprint render target swaps while in C++ the history is a pooled render target kept on the render thread and handed back to RDG every frame. Running this many passes at full resolution would also be expensive so moving to C++/RDG allowed the usage of mixed-resolutions and custom data formats that could then be upsampled into the full res flow field.</p>
+    <p>Building the effect as a scene view extension paired with <code>IBlendableInterface</code> allows the effect to cleanly inject into UE's post-process chain at the motion blur slot prior to tonemapping while preserving native post process volume blending for level artists.</p>
+
+    <h3>Letting any Niagara emitter push the image</h3>
+    <p>Based on my research of the Dark Veil it was widely used in a variety of visual effects not just as a standalone ambient effect which is why I wanted to recreate this reusability in my own effect. I wrote a custom GPU data interface with one function <code>WriteParticle</code>. Each particle writes its position, size, velocity and look into a small texture, and the render pass draws every particle as a quad straight into the flow field. My first version shared one buffer, and two enemies on screen would write into the same buffer overwriting each other's particles. The fix was to give each Niagara system instance its own texture, cleared once per frame and only drawn on frames it was actually written.</p>
+
+    <h3>Resolution scaling and frame rate</h3>
+    <p>A screen-space effect tuned at one resolution doesn't carry the same look over to a different resolution. This was quickly apparent when using the editor viewport not in full screen mode or using a lower screen percentage value. The allocated buffer in UE (extent) was bigger than the actual rendered part (ViewRect) so the padding held uninitialized color and cleared depth, which showed up as artifacts. The fix was to use one convention for the whole plugin sizing the textures based on ViewRect instead of Extent. The push strength was also measured in absolute pixels, so a smaller viewport looked stronger; every source now scales its push by the view height relative to 1440p.</p>
+    <p>Another issue was the screen percentage. A hard band was cutting through the effect because I initially read a lower resolution depth map as if it were at full resolution, so pixels checked the wrong spot, and the effect was being hidden by walls and floors that were not actually there (debug views were a massive help). The fix was to match the two resolutions when reading depth so each pixel checks the right spot and the effect now behaves the same across resolutions and screen percentages.</p>
+    <p>The veil's per-frame decay was normalized to a 60 fps reference so it evaporates at the same speed at any fps.</p>
+  </section>
+
+  <section aria-labelledby="perf">
+    <div class="prose">
+      <h2 id="perf">Performance</h2>
+      <p>1.94 ms per frame in total, about 10% of the 50 fps frame used in profiling. Three passes make up over 60% of the cost.</p>
+    </div>
+
+    <table class="perf">
+      <thead><tr><th>Pass</th><th class="num">Avg ms</th><th class="num">Share</th><th class="bar"></th></tr></thead>
+      <tbody>
+        <tr><td>Light blur (two passes)</td><td class="num">0.46</td><td class="num">24%</td><td class="bar"><span style="--share:24"></span></td></tr>
+        <tr><td>Veil particle simulation</td><td class="num">0.42</td><td class="num">22%</td><td class="bar"><span style="--share:22"></span></td></tr>
+        <tr><td>Final advected blur</td><td class="num">0.31</td><td class="num">16%</td><td class="bar"><span style="--share:16"></span></td></tr>
+        <tr><td>Image displacement (UV flow)</td><td class="num">0.12</td><td class="num">6%</td><td class="bar"><span style="--share:6"></span></td></tr>
+        <tr><td>Lighting only</td><td class="num">0.12</td><td class="num">6%</td><td class="bar"><span style="--share:6"></span></td></tr>
+        <tr><td>Visual echo</td><td class="num">0.09</td><td class="num">5%</td><td class="bar"><span style="--share:5"></span></td></tr>
+        <tr><td>Veil into flow</td><td class="num">0.08</td><td class="num">4%</td><td class="bar"><span style="--share:4"></span></td></tr>
+        <tr><td>Foreground feedback</td><td class="num">0.07</td><td class="num">4%</td><td class="bar"><span style="--share:4"></span></td></tr>
+        <tr><td>Foreground into flow</td><td class="num">0.07</td><td class="num">4%</td><td class="bar"><span style="--share:4"></span></td></tr>
+        <tr><td>Darkness mask</td><td class="num">0.07</td><td class="num">4%</td><td class="bar"><span style="--share:4"></span></td></tr>
+        <tr><td>Foreground redraw</td><td class="num">0.04</td><td class="num">2%</td><td class="bar"><span style="--share:2"></span></td></tr>
+        <tr><td>Other (8 small passes and clears)</td><td class="num">0.08</td><td class="num">4%</td><td class="bar"><span style="--share:4"></span></td></tr>
+      </tbody>
+      <tfoot><tr><td>Total</td><td class="num">1.94</td><td class="num">100%</td><td class="bar"></td></tr></tfoot>
+    </table>
+
+    <div class="prose">
+      <p class="small">Measured with ProfileGPU in a standalone build at 2560×1440 on an RTX 3060 Ti, ambient veil only (no Niagara emitters in view), averaged over 7 frames (range 1.91–1.98 ms).</p>
+      <p>The most expensive pass is the light blur, not the simulation: it runs at full resolution although the mask that reads it is half resolution. This is noted as a possible optimization to look into and should save some frame time.</p>
+    </div>
+  </section>
+
+  <section aria-labelledby="tools">
+    <div class="prose">
+      <h2 id="tools">Artist facing tools</h2>
+      <p>Artists shouldn't need code or console variables, so the look is set with assets they already know.</p>
+    </div>
+
+    <div class="pair pair-flip">
+      <figure>
+        <a class="zoom" href="assets/miasma/profile.jpg" title="Open full size"><img src="assets/miasma/profile.jpg" alt="The Miasma ambient profile asset open in the Unreal editor, with its textures and all settings grouped by category" width="872" height="1611" loading="lazy"></a>
+        <figcaption>The ambient profile. Greyed-out fields use the defaults; ticked fields are overrides. Default values in the showcase project are rounded and differ slightly from the build used for the videos.</figcaption>
+      </figure>
+      <div class="prose">
+        <h3 style="margin-top:2rem">Profiles on post process volumes</h3>
+        <p>A Miasma profile is a data asset that goes into the post process volume's Blendables list. Like UE's own post-process settings, every field has an override checkbox, and volumes blend by weight and priority, so a corridor can thicken darkness while the rest of the level keeps the project defaults. Settings are in artist units (centimetres, seconds, plain 0–1 strengths), each with a tooltip that describes what it does and the units used. The plugin then converts them for the shader.</p>
+      </div>
+    </div>
+
+    <div class="pair">
+      <figure>
+        <a class="zoom" href="assets/miasma/emitter-preset.jpg" title="Open full size"><img src="assets/miasma/emitter-preset.jpg" alt="A Miasma emitter preset asset open in the Unreal editor" width="801" height="774" loading="lazy"></a>
+        <figcaption>An emitter preset in Velocity Aligned mode.</figcaption>
+      </figure>
+      <div class="prose">
+        <h3 style="margin-top:2rem">Emitter presets</h3>
+        <p>Each Niagara emitter picks a preset that sets how its particles push the image: draw order, blend mode (Additive or Premultiplied Over), mode (Sprite, Velocity Aligned, Vector Stamp), quad mag (Sprite), axis gain (Velocity Aligned and Vector Stamp), atlas, stretch, size limits and fades.</p>
+        <p>Sprite mode pushes the image along each particle's own motion, scaled by the quad mag. Vector Stamp and Velocity Aligned use a direction pattern painted into the texture, either as is or turned to follow the particle's motion, with axis gain setting the strength per axis.</p>
+      </div>
+    </div>
+
+    <div class="prose">
+      <h3>A drop-in Niagara module</h3>
+      <p>One module in the emitter stack connects any GPU emitter to Miasma. It takes the particle attributes, converts them to world space and writes them through the data interface. Curves over particle age control how strongly each particle pushes.</p>
+    </div>
+    <figure>
+      <a class="zoom" href="assets/miasma/emitter-stack.jpg" title="Open full size"><img src="assets/miasma/emitter-stack.jpg" alt="A Niagara emitter stack with the Miasma flow write module and its curves" width="1600" height="805" loading="lazy"></a>
+      <figcaption>The module in an emitter stack, with its alpha and strength curves over particle age.</figcaption>
+    </figure>
+    <figure>
+      <a class="zoom" href="assets/miasma/flow-write-module.jpg" title="Open full size"><img src="assets/miasma/flow-write-module.jpg" alt="The Niagara module graph that calls WriteParticle on the Miasma flow data interface" width="1600" height="541" loading="lazy"></a>
+      <figcaption>Inside the module: attributes go to world space, then into <code>WriteParticle</code>.</figcaption>
+    </figure>
+  </section>
+
+  <section class="prose" aria-labelledby="next">
+    <h2 id="next">What is next</h2>
+    <p>Miasma is going into my Alan Wake 2 inspired vertical slice and will be used in a variety of different ways (player ability effects, enemy effects, out of bounds effect, ambient etc.). There are still a few missing parts in the effect outlined below with the desired result when finished.</p>
+    <ul class="next">
+      <li>Full resolution light blur can be halved.</li>
+      <li>The effect vanishes when pausing instead of holding still so it should keep the last frame's state when paused.</li>
+      <li>The enemy effect footage added to this page once fixes are in and it's tuned.</li>
+    </ul>
+  </section>
+
+  <section class="prose" aria-labelledby="credits">
+    <h2 id="credits">Links and credits</h2>
+    <p>Code: <a href="https://github.com/EKstrs/Miasma-CodeSample">Miasma-CodeSample on GitHub</a> (C++ only, the shaders are not included).</p>
+    <p>Textures made by me in Material Maker and EmberGen. Blue noise texture by Christoph Peters (<a href="https://momentsingraphics.de/BlueNoise.html">Moments in Graphics</a>), released under CC0.</p>
+    <p>The original Dark Veil effect (Alan Wake 2) created by Daniel Kończyk and Damian Olechowski: <a href="https://www.artstation.com/artwork/xDPVPm">Dark Veil on ArtStation</a>.</p>
+  </section>
+
+</main>
+
+<footer class="site-footer wrap"><div>
+  <a href="index.html">Eetu Karhinen</a>
+</div></footer>
+
+<script>
+  // On/off video comparison: slider, sync and play/pause
+  (() => {
+    const box = document.getElementById("compare-video");
+    const top = box.querySelector(".top");
+    const base = box.querySelector(".base");
+    const btn = box.querySelector(".playpause");
+    box.querySelector("input").addEventListener("input", e => box.style.setProperty("--pos", e.target.value + "%"));
+
+    const setBtn = playing => {
+      btn.textContent = playing ? "Pause" : "Play";
+      btn.setAttribute("aria-label", playing ? "Pause video" : "Play video");
+    };
+    const play = () => { base.currentTime = top.currentTime; Promise.all([top.play(), base.play()]).then(() => setBtn(true)).catch(() => setBtn(false)); };
+    const pause = () => { top.pause(); base.pause(); base.currentTime = top.currentTime; setBtn(false); };
+    btn.addEventListener("click", () => top.paused ? play() : pause());
+
+    // Keep the two clips on the same frame
+    const sync = () => {
+      if (!top.paused && Math.abs(base.currentTime - top.currentTime) > 0.05) base.currentTime = top.currentTime;
+      requestAnimationFrame(sync);
+    };
+    requestAnimationFrame(sync);
+
+    // Autoplay unless the visitor prefers reduced motion
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) setBtn(false);
+    else Promise.all([top, base].map(v => new Promise(r => v.readyState >= 3 ? r() : v.addEventListener("canplay", r, { once: true })))).then(play);
+  })();
+</script>
+</body>
+</html>
